@@ -3,5 +3,7 @@ __pycache__/
 *.pyc
 .env
 .pytest_cache/
-data/raw/
-data/clean/
+data/
+logs/
+*.duckdb
+*.db
