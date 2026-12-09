@@ -9,6 +9,7 @@ with zipfile.ZipFile(zip_path, "r") as z:
     with z.open(csv_name) as file:
         df = pd.read_csv(file)
 
+print("\nDATA OVERVIEW")
 print("First 5 rows:")
 print(df.head())
 
@@ -25,42 +26,22 @@ print("\nMissing Values:")
 print(df.isnull().sum())
 
 print("\nDuplicate Ticket IDs:")
-print(df["TICKET_ID"].duplicated().sum())
-
-created_dates = pd.to_datetime(
-    df["CREATED"],
-    format="%d-%m-%Y %H:%M",
-    errors="coerce"
+print("Duplicate rows:", df["TICKET_ID"].duplicated(keep=False).sum())
+print(
+    "Unique duplicate IDs:",
+    df.loc[df["TICKET_ID"].duplicated(keep=False), "TICKET_ID"].nunique()
 )
 
-closed_dates = pd.to_datetime(
-    df["CLOSED"],
-    format="%d-%m-%Y %H:%M",
-    errors="coerce"
-)
-
-print("\nInvalid CREATED dates:")
-print(created_dates.isna().sum())
-
-print("\nInvalid CLOSED dates:")
-print(closed_dates.isna().sum())
-
-print("\nCREATED dates that failed parsing:")
-print(df.loc[created_dates.isna(), "CREATED"].head(15).to_string(index=False))
-
-print("\nCLOSED parsing failures:")
-print(closed_dates.isna().sum())
-
-print("\nCLOSED date examples that failed:")
-print(df.loc[closed_dates.isna() & df["CLOSED"].notna(), "CLOSED"].head(15).to_string(index=False))
-
-print("\nDuplicate Ticket ID details:")
-print("Duplicate rows:", df["TICKET_ID"].duplicated().sum())
-print("Unique duplicated IDs:", df.loc[df["TICKET_ID"].duplicated(keep=False), "TICKET_ID"].nunique())
 
 def parse_dates(series):
     values = series.astype("string").str.strip()
-    result = pd.Series(pd.NaT, index=series.index, dtype="datetime64[ns]")
+    values = values.replace("", pd.NA)
+
+    result = pd.Series(
+        pd.NaT,
+        index=series.index,
+        dtype="datetime64[ns]"
+    )
 
     formats = [
         "%d-%m-%Y %H:%M",
@@ -69,23 +50,51 @@ def parse_dates(series):
     ]
 
     for fmt in formats:
-        mask = result.isna() & values.notna() & values.ne("")
-        parsed = pd.to_datetime(values.loc[mask], format=fmt, errors="coerce")
+        mask = result.isna() & values.notna()
+        parsed = pd.to_datetime(
+            values.loc[mask],
+            format=fmt,
+            errors="coerce"
+        )
         result.loc[mask] = parsed
 
-    return result
+    return result, values
 
 
-created_dates = parse_dates(df["CREATED"])
-closed_dates = parse_dates(df["CLOSED"])
+created_dates, created_values = parse_dates(df["CREATED"])
+closed_dates, closed_values = parse_dates(df["CLOSED"])
 
-print("\nDate Parsing Results:")
+print("\nDATE VALIDATION")
+
 print("CREATED successfully parsed:", created_dates.notna().sum())
-print("CREATED invalid non-empty:", (created_dates.isna() & df["CREATED"].notna()).sum())
+print("CREATED missing or blank:", created_values.isna().sum())
+print(
+    "CREATED invalid:",
+    (created_dates.isna() & created_values.notna()).sum()
+)
 
-print("CLOSED successfully parsed:", closed_dates.notna().sum())
-print("CLOSED missing:", df["CLOSED"].isna().sum())
-print("CLOSED invalid non-empty:", (closed_dates.isna() & df["CLOSED"].notna()).sum())
+print("\nCLOSED successfully parsed:", closed_dates.notna().sum())
+print("CLOSED missing or blank:", closed_values.isna().sum())
+print(
+    "CLOSED invalid:",
+    (closed_dates.isna() & closed_values.notna()).sum()
+)
+
+print("\nCREATED parsing failures:")
+print(
+    df.loc[
+        created_dates.isna() & created_values.notna(),
+        "CREATED"
+    ].head(15).to_string(index=False)
+)
+
+print("\nCLOSED parsing failures:")
+print(
+    df.loc[
+        closed_dates.isna() & closed_values.notna(),
+        "CLOSED"
+    ].head(15).to_string(index=False)
+)
 
 business_cols = [
     "CREATED",
@@ -97,23 +106,73 @@ business_cols = [
     "PLAN"
 ]
 
-duplicates = df[df.duplicated("TICKET_ID", keep=False)]
+duplicates = df[
+    df.duplicated("TICKET_ID", keep=False)
+]
 
-print("\nDuplicate Investigation:")
+print("\nDUPLICATE INVESTIGATION")
+
 print("Total duplicate rows:", len(duplicates))
-print("Unique duplicated Ticket IDs:", duplicates["TICKET_ID"].nunique())
+
+print(
+    "Unique duplicated Ticket IDs:",
+    duplicates["TICKET_ID"].nunique()
+)
 
 duplicate_summary = duplicates.groupby("TICKET_ID").agg(
     row_count=("TICKET_ID", "size"),
     **{
-        f"{col}_versions": (col, "nunique")
+        f"{col}_versions": (
+            col,
+            lambda s: s.nunique(dropna=False)
+        )
         for col in business_cols
     }
 )
 
-conflicts = duplicate_summary[
-    duplicate_summary[[f"{col}_versions" for col in business_cols]].gt(1).any(axis=1)
+version_cols = [
+    f"{col}_versions"
+    for col in business_cols
 ]
 
-print("\nIDs with conflicting records:", len(conflicts))
-print("IDs with identical business values:", len(duplicate_summary) - len(conflicts))
+duplicate_summary["HAS_CONFLICT"] = (
+    duplicate_summary[version_cols].gt(1).any(axis=1)
+)
+
+print("\nDuplicate Investigation Summary:")
+print("Duplicate IDs:", len(duplicate_summary))
+print("IDs with conflicts:", duplicate_summary["HAS_CONFLICT"].sum())
+print(
+    "IDs without conflicts:",
+    (~duplicate_summary["HAS_CONFLICT"]).sum()
+)
+
+print("\nConflicting Duplicate IDs:")
+print(
+    duplicate_summary[
+        duplicate_summary["HAS_CONFLICT"]
+    ].head(20).to_string()
+)
+
+
+for col in ["ISSUE", "STATE", "VIA", "AREA", "PLAN"]:
+    normalized_col = f"{col}_NORMALIZED"
+
+    df[normalized_col] = (
+        df[col]
+        .astype("string")
+        .str.strip()
+        .str.upper()
+    )
+
+    df[normalized_col] = df[normalized_col].replace("", pd.NA)
+
+    print(f"\n{col} CATEGORIES:")
+    print(
+        df[normalized_col]
+        .value_counts(dropna=False)
+        .to_string()
+    )
+
+print("\nINSPECTION COMPLETED")
+print("Total records inspected:", len(df))
