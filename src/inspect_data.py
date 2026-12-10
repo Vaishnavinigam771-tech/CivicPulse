@@ -6,8 +6,31 @@ zip_path = "data/raw/TB_tickets_Nov25_Oct26.zip"
 csv_name = "TB_tickets_2025_11.csv"
 
 with zipfile.ZipFile(zip_path, "r") as z:
+    if csv_name not in z.namelist():
+        raise FileNotFoundError(f"{csv_name} not found in ZIP file")
+
     with z.open(csv_name) as file:
-        df = pd.read_csv(file)
+        df = pd.read_csv(file, dtype={"CUST_ID": "string"})
+
+required_columns = [
+    "TICKET_ID",
+    "CREATED",
+    "CLOSED",
+    "ISSUE",
+    "AREA",
+    "STATE",
+    "VIA",
+    "PLAN",
+    "CUST_ID"
+]
+
+missing_columns = [
+    col for col in required_columns
+    if col not in df.columns
+]
+
+if missing_columns:
+    raise ValueError(f"Missing columns: {missing_columns}")
 
 print("\nDATA OVERVIEW")
 print("First 5 rows:")
@@ -29,7 +52,10 @@ print("\nDuplicate Ticket IDs:")
 print("Duplicate rows:", df["TICKET_ID"].duplicated(keep=False).sum())
 print(
     "Unique duplicate IDs:",
-    df.loc[df["TICKET_ID"].duplicated(keep=False), "TICKET_ID"].nunique()
+    df.loc[
+        df["TICKET_ID"].duplicated(keep=False),
+        "TICKET_ID"
+    ].nunique()
 )
 
 
@@ -51,11 +77,13 @@ def parse_dates(series):
 
     for fmt in formats:
         mask = result.isna() & values.notna()
+
         parsed = pd.to_datetime(
             values.loc[mask],
             format=fmt,
             errors="coerce"
         )
+
         result.loc[mask] = parsed
 
     return result, values
@@ -96,20 +124,45 @@ print(
     ].head(15).to_string(index=False)
 )
 
+
+for col in ["ISSUE", "STATE", "VIA", "AREA", "PLAN"]:
+    normalized_col = f"{col}_NORMALIZED"
+
+    df[normalized_col] = (
+        df[col]
+        .astype("string")
+        .str.strip()
+        .str.upper()
+        .replace("", pd.NA)
+    )
+
+    print(f"\n{col} CATEGORIES:")
+    print(
+        df[normalized_col]
+        .value_counts(dropna=False)
+        .to_string()
+    )
+
+
 business_cols = [
     "CREATED",
     "CLOSED",
-    "ISSUE",
-    "AREA",
-    "STATE",
-    "VIA",
-    "PLAN"
+    "ISSUE_NORMALIZED",
+    "AREA_NORMALIZED",
+    "STATE_NORMALIZED",
+    "VIA_NORMALIZED",
+    "PLAN_NORMALIZED"
 ]
+
+valid_ticket_ids = (
+    df["TICKET_ID"].notna() &
+    df["TICKET_ID"].str.strip().ne("")
+)
 
 duplicates = df[
+    valid_ticket_ids &
     df.duplicated("TICKET_ID", keep=False)
-]
-
+].copy()
 print("\nDUPLICATE INVESTIGATION")
 
 print("Total duplicate rows:", len(duplicates))
@@ -153,26 +206,6 @@ print(
         duplicate_summary["HAS_CONFLICT"]
     ].head(20).to_string()
 )
-
-
-for col in ["ISSUE", "STATE", "VIA", "AREA", "PLAN"]:
-    normalized_col = f"{col}_NORMALIZED"
-
-    df[normalized_col] = (
-        df[col]
-        .astype("string")
-        .str.strip()
-        .str.upper()
-    )
-
-    df[normalized_col] = df[normalized_col].replace("", pd.NA)
-
-    print(f"\n{col} CATEGORIES:")
-    print(
-        df[normalized_col]
-        .value_counts(dropna=False)
-        .to_string()
-    )
 
 print("\nINSPECTION COMPLETED")
 print("Total records inspected:", len(df))
