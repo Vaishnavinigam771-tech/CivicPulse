@@ -27,3 +27,16 @@ Activate environment: `.\.venv\Scripts\Activate.ps1`
 Install dependencies: `pip install -r requirements.txt`
 
 Run pipeline: `python run_pipeline.py`
+
+
+## Roles
+
+
+The roles are :
+
+1) loader - Vayishnave Nigam
+2) checks - Venkaatesh M
+3) warehouse - Yaman Chowdhary
+4) measures - Yaman Chowdhary
+5) dashboard - Allaishah 
+6) report - Allaishah
