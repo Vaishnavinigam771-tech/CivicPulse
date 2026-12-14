@@ -34,7 +34,7 @@ Run pipeline: `python run_pipeline.py`
 
 The roles are :
 
-1) loader - Vayishnave Nigam
+1) loader - Vaishnavi Nigam
 2) checks - Venkaatesh M
 3) warehouse - Yaman Chowdhary
 4) measures - Yaman Chowdhary
