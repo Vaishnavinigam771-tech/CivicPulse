@@ -5,7 +5,7 @@ import duckdb
 import time
 from pathlib import Path
 
-zip_path = "data/raw/TB_tickets_Nov25_Oct26.zip"
+zip_path = "data/TB_tickets_Nov25_Oct26.zip"
 csv_name = "TB_tickets_2025_11.csv"
 
 month_key = "_".join(Path(csv_name).stem.split("_")[-2:])
