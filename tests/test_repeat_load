@@ -1,0 +1,60 @@
+"""Repeat-load test (BRD acceptance 2): loading the same month twice leaves row counts unchanged.
+Run from the repo root, either way:
+    python -m unittest tests.test_repeat_load -v
+    python tests/test_repeat_load.py
+Uses data/raw/TB_tickets_2026_03.csv if present, otherwise a small built-in month."""
+import os, shutil, sys, tempfile, unittest
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import pandas as pd
+from civicpulse import build
+
+REAL = 'data/raw/TB_tickets_2026_03.csv'
+TARGETS = 'data/raw/TB_tickets_targets.csv'
+HEADER = 'TICKET_ID,CREATED,CLOSED,ISSUE,AREA,STATE,VIA,CUST_NAME,PHONE,CUST_ID,PLAN\n'
+ROWS = [  # a few clean rows, one duplicate, one TEST, one closed-before-created
+    'T1,01-03-2026 10:00,01-03-2026 12:00,NO INTERNET,KAKKANAD,CLOSED,APP,Name A.,9000000001,C1,HOME',
+    'T2,07-03-2026 09:00,07-03-2026 10:00,No Internet,Kakkanad,closed,APP,Name A.,9000000001,C1,HOME',
+    'T3,20-03-2026 09:00,20-03-2026 10:00,LINK DOWN,KAKKANAD,CLOSED,APP,Name A.,9000000001,C1,HOME',
+    'T4,02-03-2026 10:00,02-03-2026 09:00,SLOW SPEED,ALUVA,CLOSED,APP,Name B.,9000000002,C2,HOME',
+    'T5,02-03-2026 10:00,,TEST,ALUVA,OPEN,APP,Name C.,9000000003,C3,HOME',
+    'T1,01-03-2026 10:00,01-03-2026 12:00,NO INTERNET,KAKKANAD,CLOSED,APP,Name A.,9000000001,C1,HOME',
+    'T6,03-03-2026 10:00,,BILLING,,OPEN,PHONE,Name D.,9000000004,C4,HOME',
+]
+
+
+def write_small_month(raw):
+    with open(f'{raw}/TB_tickets_2026_03.csv', 'w') as f: f.write(HEADER + '\n'.join(ROWS) + '\n')
+    with open(f'{raw}/TB_tickets_targets.csv', 'w') as f: f.write('ISSUE,HOME_HRS,BUSINESS_HRS\nNO INTERNET,24,4\nLINK DOWN,24,4\nSLOW SPEED,48,8\n')
+
+
+def counts(out):
+    log = pd.read_csv(f'{out}/dashboard/run_log.csv')
+    return {'rows_read': int(log.rows_read.sum()), 'rows_loaded': int(log.rows_loaded.sum()),
+            'rows_set_aside': int(log.rows_set_aside.sum()), 'tickets_csv_rows': len(pd.read_csv(f'{out}/private/tickets.csv'))}
+
+
+class RepeatLoad(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(); self.raw = self.d + '/raw'; os.makedirs(self.raw)
+        if os.path.exists(REAL) and os.path.exists(TARGETS):
+            shutil.copy(REAL, self.raw); shutil.copy(TARGETS, self.raw); self.src = 'real March 2026 file'
+        else:
+            write_small_month(self.raw); self.src = 'built-in small month'
+
+    def tearDown(self): shutil.rmtree(self.d)
+
+    def test_same_month_twice_gives_identical_row_counts(self):
+        out = self.d + '/out'
+        build.run(self.raw, out, quiet=True); first = counts(out)
+        build.run(self.raw, out, quiet=True); second = counts(out)
+        print(f'\n[{self.src}] first load : {first}\n[{self.src}] second load: {second}')
+        self.assertEqual(first, second)
+        self.assertEqual(first['rows_read'], first['rows_loaded'] + first['rows_set_aside'])
+
+    def test_same_month_in_a_fresh_folder_gives_same_tickets(self):
+        a, b = self.d + '/a', self.d + '/b'
+        build.run(self.raw, a, quiet=True); build.run(self.raw, b, quiet=True)
+        self.assertEqual(open(a + '/private/tickets.csv').read(), open(b + '/private/tickets.csv').read())
+
+
+if __name__ == '__main__': unittest.main(verbosity=2)
