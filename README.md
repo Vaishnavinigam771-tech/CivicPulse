@@ -242,3 +242,17 @@ The repeat-load test is skipped when the raw zip is not present in `data/raw/`.
 Built by the LogicVeda project team for Tarang Broadband Private Limited. Release 1.0.
 
 </div>
+Run pipeline: `python run_pipeline.py`
+
+
+## Roles
+
+
+The roles are :
+
+1) loader - Vaishnavi Nigam
+2) checks - Venkaatesh M
+3) warehouse - Yaman Chowdhary
+4) measures - Yaman Chowdhary
+5) dashboard - Allaishah 
+6) report - Allaishah

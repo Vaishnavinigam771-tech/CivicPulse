@@ -8,6 +8,15 @@ from datetime import datetime
 # from load_month_data import csv_name, df, month_label, rows_read, run_started_at, start_time, reporting_month, timestamp_adjustment, source_timezone, run_id
 
 def check(data):
+    if isinstance(data, list):
+        for item in data:
+            _check(item)
+        return
+
+    _check(data)
+
+
+def _check(data):
     csv_name = data["csv_name"]
     df = data["df"]
     month_label = data["month_label"]

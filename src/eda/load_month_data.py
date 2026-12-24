@@ -16,7 +16,28 @@ def load():
     start_time = time.perf_counter()
 
     zip_path = "data/raw/TB_tickets_Nov25_Oct26.zip"
-    csv_name = "TB_tickets_2025_11.csv"
+
+    with zipfile.ZipFile(zip_path, "r") as z:
+        csv_names = sorted(
+            name for name in z.namelist()
+            if name.lower().endswith(".csv")
+        )
+
+    if not csv_names:
+        raise FileNotFoundError("No CSV files found in the ZIP archive")
+
+    return [
+        _load_csv(
+            csv_name,
+            zip_path,
+            run_started_at,
+            start_time
+        )
+        for csv_name in csv_names
+    ]
+
+
+def _load_csv(csv_name, zip_path, run_started_at, start_time):
 
     month_key = "_".join(Path(csv_name).stem.split("_")[-2:])
     reporting_month = pd.to_datetime(month_key, format="%Y_%m")
