@@ -108,13 +108,13 @@ py -3.12 -m venv .venv
 pip install -r requirements.txt
 ```
 
-**3. Add the raw data.** Place `TB_tickets_Nov25_Oct26.zip` in `data/raw/`. Raw files are git-ignored and must never be committed.
+**3. Add the raw data.** Run the pipeline and select one or more raw CSV or ZIP files in the file popup. Raw files are git-ignored and must never be committed.
 
 ## 6. Usage
 
 | Task | Command |
 |---|---|
-| Load and validate data into DuckDB | `python run_pipeline.py` |
+| Load and validate data into DuckDB | `python run_pipeline.py` (select CSV/ZIP files in the popup) |
 | Rebuild the dashboard data | `python -m src.export_dashboard_data` |
 | Start the dashboard | `streamlit run app.py` |
 | Run all tests | `pytest -v` |
