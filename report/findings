@@ -1,0 +1,129 @@
+# Tarang Broadband: are we closing tickets or fixing faults?
+
+## Answer
+Often the ticket closes and the fault comes back: about 1 in 6 resolved or closed fault tickets (15.8%) was followed by another complaint from the same customer within 7 days. Repeat rates are highest in **Cherthala, Kayamkulam, Aluva, Fort Kochi and Ollur**. **Slow speed, Wi-Fi issues and no internet** produce the most repeats, while ONT faults and link down are the most likely to come back. If those five areas matched the average, we estimate **about 69 fewer technician visits a month**, though it could be as low as 21.
+
+## What we found
+Over November 2025 to October 2026, 4,196 of 29,607 fault tickets were repeats (14.2%). Fix-first-time was 84.2%.
+
+### Areas
+The five areas above produced 2,431 repeats, 57.9% of the total, from 38.0% of the tickets.
+
+![Repeat rate by area](charts/2_area.png)
+
+| Area | Tickets | Repeats | Repeat rate | Visits saved a month |
+|---|---|---|---|---|
+| Cherthala | 2,457 | 609 | 24.8% | 21.5 |
+| Kayamkulam | 2,274 | 491 | 21.6% | 13.9 |
+| Aluva | 2,138 | 453 | 21.2% | 12.4 |
+| Fort Kochi | 2,152 | 440 | 20.4% | 11.1 |
+| Ollur | 2,230 | 438 | 19.6% | 10.1 |
+
+### Issue types
+| Issue | Repeats | Repeat rate |
+|---|---|---|
+| Slow speed | 882 | 12.1% |
+| Wi-Fi issue | 869 | 22.1% |
+| No internet | 673 | 7.4% |
+| Frequent disconnection | 628 | 13.5% |
+| ONT fault | 593 | 25.8% |
+| Link down | 551 | 24.0% |
+
+![Repeats by issue](charts/3_issue.png)
+
+### Through the year
+Ticket numbers rose sharply from June to August, but the share that were repeats stayed between 13.2% and 15.2% all year. The monsoon adds work; it does not explain the repeats.
+
+![Monthly repeat share](charts/1_monthly.png)
+
+### Technician visits
+![Visits saved](charts/4_visits.png)
+
+These are estimates, not counted visits. The 69 assumes the extra repeat tickets would not be raised at all, and that 85% of them would have needed a visit (operations estimate). If they were still raised, but as first-time faults (55% need a visit), the saving is about 21.
+
+### Open tickets
+2,984 fault tickets are not resolved or closed, 2,197 of them more than 90 days old. We do not know whether these are still live.
+
+## How sure we are
+- **The five areas: confident.** The same five come out if tickets with impossible closing times are kept, or if the short area spellings are combined with the long ones.
+- **The number of visits: less sure.** It depends on the two operations estimates and the assumption above.
+- A repeat shows that the customer came back, not that it was the same physical fault.
+- The NOC outage log was not received, so outage tickets are included.
+- A closing time does not prove a fix, because tickets can close automatically. Repeats are measured from opening times.
+
+## What to do
+1. **Start with Cherthala, then the other four areas.** Review each repeat with the area lead every week and aim for the 14.2% average.
+2. **Do not treat ONT fault, link down or Wi-Fi tickets as fixed on silence.** Confirm with a line test or the customer before closing.
+3. **Report repeat rate and fix-first-time by area every month,** and have each area clear or confirm its open tickets older than 90 days.
+
+## Basis of the figures
+34,760 rows were read: 30,093 loaded; 3,578 installation or billing, 618 duplicate ticket numbers, 322 closed before opening and 149 test rows set aside. Repeat figures also leave out tickets with no customer ID and count the same fault sent on two channels within an hour once.
+
+Assumed, pending confirmation: October 2026 times are UTC (5 hours 30 minutes added); old issue spellings match the new names; short area spellings are shown separately. The five areas are ranked among those with 500 or more tickets.
+
+| Figures | Stored query in `queries/` |
+|---|---|
+| Rows read and set aside | `00_load.sql`, `02_reconcile.sql` |
+| Totals, fix-first-time | `01_base.sql`, `03_overall.sql` |
+| Monthly, areas, issues | `04_monthly.sql`, `05_area.sql`, `06_issue.sql` |
+| Visits | `07_visits.sql` |
+| Open tickets | `08_open.sql` |
+
+Percentages such as 57.9% and 38.0% are sums of the five rows from `05_area.sql` over the totals.
+
+"""python report/run.py path/to/TB_tickets_Nov25_Oct26.zip  -> report/results/*.csv and report/charts/*.png"""
+import sys, zipfile
+from pathlib import Path
+import duckdb, pandas as pd, matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+H = Path(__file__).parent
+z = zipfile.ZipFile(sys.argv[1])
+frames = []
+for name in sorted(z.namelist()):
+    if "targets" in name:
+        continue
+    d = pd.read_csv(z.open(name), dtype=str, usecols=lambda c: c not in ("CUST_NAME", "PHONE"))
+    d["src"], d["row_no"] = name, range(2, len(d) + 2)
+    frames.append(d)
+raw = pd.concat(frames, ignore_index=True)
+con = duckdb.connect()
+con.register("raw", raw)
+res = {}
+for f in sorted((H / "queries").glob("*.sql")):
+    out = con.execute(f.read_text())
+    if f.name[:2] not in ("00", "01"):
+        res[f.stem[3:]] = out.df()
+(H / "results").mkdir(exist_ok=True)
+(H / "charts").mkdir(exist_ok=True)
+for n, d in res.items():
+    d.to_csv(H / "results" / f"{n}.csv", index=False)
+    print("\n" + n + "\n" + d.to_string(index=False))
+
+
+def chart(name, x, y, title, label, line=None, bar_h=True):
+    plt.figure(figsize=(8, 5))
+    if bar_h:
+        bars = plt.barh(list(x)[::-1], list(y)[::-1])
+        plt.bar_label(bars, fmt="%.1f" if label.startswith(("%", "Visits")) else "%.0f", padding=3)
+        plt.xlabel(label)
+    else:
+        plt.bar(list(x), list(y))
+        plt.xticks(rotation=45, ha="right")
+        plt.ylabel(label)
+    if line:
+        plt.axvline(line, color="black", ls="--", label=f"average {line:.1f}")
+        plt.legend()
+    plt.title(title)
+    plt.tight_layout()
+    plt.savefig(H / "charts" / name, dpi=150)
+    plt.close()
+
+
+m, a, i, v, o = res["monthly"], res["area"], res["issue"], res["visits"], res["overall"].iloc[0]
+big = a[(a.tickets >= 500) & (a.area != "UNALLOCATED")]
+chart("1_monthly.png", m.month, 100 * m.rate, "Share of fault tickets that are repeats", "% repeats", bar_h=False)
+chart("2_area.png", big.area, 100 * big.rate, "Repeat rate by area", "% repeats", line=100 * o.rate)
+chart("3_issue.png", i.issue, i.repeats, "Repeat tickets by issue type", "Repeat tickets")
+chart("4_visits.png", v.area, v.saved, "Visits saved a month if at the average", "Visits a month")
